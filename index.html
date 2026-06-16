@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fleet 이미지 분류기</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --accent: #4f8ef7;
+      --accent2: #7c3aed;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --text: #e8eaf2;
+      --muted: #7b82a0;
+      --border: #2e3250;
+      --radius: 12px;
+      --font: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    header span { font-size: 13px; color: var(--muted); margin-left: 4px; }
+    .badge {
+      margin-left: auto;
+      background: rgba(79,142,247,0.15);
+      color: var(--accent);
+      border: 1px solid rgba(79,142,247,0.3);
+      padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    }
+
+    /* ── Main layout ── */
+    main {
+      flex: 1;
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 768px) {
+      main { grid-template-columns: 1fr; padding: 16px; }
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(79,142,247,0.05);
+    }
+    #drop-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 36px; margin-bottom: 10px; }
+    .drop-text { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .drop-sub { font-size: 13px; color: var(--muted); }
+
+    /* ── Preview grid ── */
+    #preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+      gap: 8px;
+      margin-top: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .preview-thumb {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+    }
+    .preview-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .preview-thumb .thumb-label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(0,0,0,0.7);
+      font-size: 9px; text-align: center; padding: 2px;
+      color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .preview-thumb.result-ok { border-color: var(--success); }
+    .preview-thumb.result-other { border-color: var(--warn); }
+    .preview-thumb.result-err { border-color: #ef4444; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 24px; border-radius: 8px;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      border: none; transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; width: 100%; justify-content: center; margin-top: 16px;
+    }
+    .btn-secondary {
+      background: var(--surface2); color: var(--muted);
+      border: 1px solid var(--border); font-size: 13px; padding: 8px 16px;
+    }
+
+    /* ── Progress bar ── */
+    #progress-wrap { margin-top: 12px; display: none; }
+    #progress-bar-bg {
+      height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden;
+    }
+    #progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; }
+    #progress-text { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
+
+    /* ── Results panel ── */
+    #results-panel { display: none; }
+
+    /* ── Summary boxes ── */
+    .summary-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;
+    }
+    .stat-box {
+      background: var(--surface2); border-radius: 10px; padding: 16px; text-align: center;
+      border: 1px solid var(--border);
+    }
+    .stat-num { font-size: 26px; font-weight: 800; letter-spacing: -1px; }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .stat-truck .stat-num { color: var(--accent); }
+    .stat-other .stat-num { color: var(--warn); }
+
+    /* ── Class distribution bar ── */
+    .dist-row {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .dist-label { width: 64px; font-size: 12px; color: var(--muted); flex-shrink: 0; text-align: right; }
+    .dist-bar-bg { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+    .dist-bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+    .dist-count { width: 28px; font-size: 12px; color: var(--text); text-align: right; flex-shrink: 0; }
+
+    /* ── Result table ── */
+    .result-table-wrap { overflow-x: auto; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left; padding: 8px 12px;
+      color: var(--muted); font-weight: 600; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.8px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 10px 12px; border-bottom: 1px solid rgba(46,50,80,0.5); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .thumb-sm {
+      width: 40px; height: 40px; border-radius: 6px;
+      object-fit: cover; border: 1px solid var(--border);
+    }
+
+    .class-chip {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 600;
+    }
+    .chip-truck { background: rgba(79,142,247,0.15); color: var(--accent); border: 1px solid rgba(79,142,247,0.3); }
+    .chip-other { background: rgba(245,158,11,0.15); color: var(--warn); border: 1px solid rgba(245,158,11,0.3); }
+
+    .conf-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .conf-bar-bg { flex: 1; height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+    .conf-bar-fill { height: 100%; border-radius: 3px; background: var(--accent); }
+    .conf-pct { font-size: 12px; color: var(--muted); width: 36px; text-align: right; flex-shrink: 0; }
+
+    /* ── API config ── */
+    #api-config { margin-bottom: 16px; }
+    #api-url {
+      width: 100%; padding: 10px 14px; background: var(--surface2);
+      border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); font-size: 13px; outline: none;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #api-url:focus { border-color: var(--accent); }
+    .api-hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+    /* ── Status dot ── */
+    #api-status { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .dot.offline { background: #ef4444; }
+    .dot.checking { background: var(--warn); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* ── Empty state ── */
+    #empty-state {
+      text-align: center; padding: 48px 20px; color: var(--muted);
+    }
+    #empty-state .empty-icon { font-size: 40px; margin-bottom: 12px; }
+    #empty-state p { font-size: 14px; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 12px 20px; border-radius: 8px;
+      font-size: 13px; transition: transform 0.3s; z-index: 999;
+      pointer-events: none;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+
+    footer {
+      text-align: center; padding: 16px; font-size: 12px; color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-icon">🚛</div>
+  <h1>Fleet 이미지 분류기</h1>
+  <span>EfficientNet-B0 · 5-Fold Ensemble</span>
+  <div class="badge">v2</div>
+</header>
+
+<main>
+  <!-- ── 왼쪽: 업로드 패널 ── -->
+  <div>
+    <div class="card">
+      <div class="card-title">API 서버 설정</div>
+      <div id="api-config">
+        <input type="text" id="api-url"
+               placeholder="https://your-space.hf.space/predict"
+               value="" />
+        <div class="api-hint">Hugging Face Spaces URL을 입력하세요</div>
+        <div id="api-status">
+          <div class="dot" id="status-dot"></div>
+          <span id="status-text">URL을 입력하면 연결을 확인합니다</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">이미지 업로드</div>
+
+      <div id="drop-zone">
+        <input type="file" id="file-input" multiple accept="image/*" />
+        <div class="drop-icon">📁</div>
+        <div class="drop-text">이미지를 드래그하거나 클릭하여 선택</div>
+        <div class="drop-sub">JPG, PNG, WEBP · 여러 장 동시 업로드 가능</div>
+      </div>
+
+      <div id="preview-grid"></div>
+
+      <div id="progress-wrap">
+        <div id="progress-bar-bg"><div id="progress-bar"></div></div>
+        <div id="progress-text">0 / 0</div>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button class="btn btn-secondary" id="btn-clear">🗑 초기화</button>
+        <button class="btn btn-primary" id="btn-classify" disabled>⚡ 분류 시작</button>
+      </div>
+      <button class="btn btn-secondary" id="btn-export"
+              style="width:100%;margin-top:8px;justify-content:center;display:none;">
+        📥 CSV 내보내기
+      </button>
+    </div>
+
+    <!-- 클래스 안내 -->
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">분류 클래스</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px;">
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface2);border-radius:8px;">
+          <span>🚛</span><span>1톤 트럭</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface2);border-radius:8px;">
+          <span>📦</span><span>탑차</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface2);border-radius:8px;">
+          <span>🚚</span><span>카고트럭</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface2);border-radius:8px;">
+          <span>🚐</span><span>밴</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface2);border-radius:8px;border:1px solid rgba(245,158,11,0.3);">
+          <span>🚫</span><span style="color:var(--warn)">트럭 아님</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 오른쪽: 결과 패널 ── -->
+  <div>
+    <div class="card" id="results-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <div class="card-title" style="margin:0">분류 결과</div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="stat-box stat-truck">
+          <div class="stat-num" id="stat-total">0</div>
+          <div class="stat-label">전체 이미지</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-acc" style="color:var(--success)">—</div>
+          <div class="stat-label">전체 신뢰도 평균</div>
+        </div>
+        <div class="stat-box stat-truck">
+          <div class="stat-num" id="stat-truck">0</div>
+          <div class="stat-label">🚛 트럭 이미지 수</div>
+        </div>
+        <div class="stat-box stat-other">
+          <div class="stat-num" id="stat-other">0</div>
+          <div class="stat-label">🚫 트럭아님 이미지 수</div>
+        </div>
+        <div class="stat-box stat-truck">
+          <div class="stat-num" id="stat-truck-conf" style="color:var(--accent)">—</div>
+          <div class="stat-label">🚛 트럭 신뢰도 평균</div>
+        </div>
+        <div class="stat-box stat-other">
+          <div class="stat-num" id="stat-other-conf" style="color:var(--warn)">—</div>
+          <div class="stat-label">🚫 트럭아님 신뢰도 평균</div>
+        </div>
+      </div>
+
+      <!-- 클래스 분포 -->
+      <div class="card-title">클래스 분포</div>
+      <div id="dist-chart" style="margin-bottom:20px;"></div>
+
+      <!-- 결과 테이블 -->
+      <div class="card-title">상세 결과</div>
+      <div class="result-table-wrap">
+        <table id="result-table">
+          <thead>
+            <tr>
+              <th>이미지</th>
+              <th>파일명</th>
+              <th>예측 클래스</th>
+              <th>신뢰도</th>
+            </tr>
+          </thead>
+          <tbody id="result-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="empty-state">
+      <div class="empty-icon">🔍</div>
+      <p>이미지를 업로드하고<br>분류 시작 버튼을 누르세요</p>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<footer>
+  수배송 Fleet 이미지 분류 · EfficientNet-B0 · Stratified 5-Fold Ensemble · Train 0.9840 / Val 0.9211 / Test 0.8737
+</footer>
+
+<script>
+// ── 상수 ──
+const CLASS_NAMES  = ['1톤트럭', '트럭아님', '밴', '카고트럭', '탑차'];
+const CLASS_COLORS = ['#4f8ef7', '#f59e0b', '#22c55e', '#a78bfa', '#f87171'];
+const TRUCK_CLASSES = [0, 2, 3, 4]; // 트럭아님(1) 제외
+
+let selectedFiles = [];
+let results = [];
+
+// ── DOM refs ──
+const dropZone    = document.getElementById('drop-zone');
+const fileInput   = document.getElementById('file-input');
+const previewGrid = document.getElementById('preview-grid');
+const btnClassify = document.getElementById('btn-classify');
+const btnClear    = document.getElementById('btn-clear');
+const btnExport   = document.getElementById('btn-export');
+const progressWrap= document.getElementById('progress-wrap');
+const progressBar = document.getElementById('progress-bar');
+const progressTxt = document.getElementById('progress-text');
+const apiUrlInput = document.getElementById('api-url');
+const statusDot   = document.getElementById('status-dot');
+const statusText  = document.getElementById('status-text');
+const resultsPanel= document.getElementById('results-panel');
+const emptyState  = document.getElementById('empty-state');
+
+// ── API URL 감시 ──
+let checkTimer;
+apiUrlInput.addEventListener('input', () => {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(checkAPI, 800);
+});
+
+async function checkAPI() {
+  const url = apiUrlInput.value.trim();
+  if (!url) { setStatus('idle', 'URL을 입력하면 연결을 확인합니다'); return; }
+  setStatus('checking', '연결 확인 중...');
+  try {
+    const r = await fetch(url.replace(/\/predict$/, '') + '/health', { signal: AbortSignal.timeout(5000) });
+    if (r.ok) setStatus('online', '서버 연결됨');
+    else       setStatus('offline', `서버 응답 오류 (${r.status})`);
+  } catch {
+    setStatus('offline', '서버에 연결할 수 없습니다');
+  }
+}
+
+function setStatus(state, msg) {
+  statusDot.className = 'dot ' + state;
+  statusText.textContent = msg;
+}
+
+// ── 파일 선택 ──
+fileInput.addEventListener('change', e => addFiles(Array.from(e.target.files)));
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  addFiles(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+});
+
+function addFiles(files) {
+  selectedFiles = [...selectedFiles, ...files];
+  renderPreviews();
+  btnClassify.disabled = selectedFiles.length === 0 || !apiUrlInput.value.trim();
+}
+
+function renderPreviews() {
+  previewGrid.innerHTML = '';
+  selectedFiles.forEach((f, i) => {
+    const div = document.createElement('div');
+    div.className = 'preview-thumb';
+    div.id = `thumb-${i}`;
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(f);
+    const lbl = document.createElement('div');
+    lbl.className = 'thumb-label';
+    lbl.textContent = f.name;
+    div.appendChild(img); div.appendChild(lbl);
+    previewGrid.appendChild(div);
+  });
+}
+
+apiUrlInput.addEventListener('input', () => {
+  btnClassify.disabled = selectedFiles.length === 0 || !apiUrlInput.value.trim();
+});
+
+// ── 초기화 ──
+btnClear.addEventListener('click', () => {
+  selectedFiles = []; results = [];
+  previewGrid.innerHTML = '';
+  fileInput.value = '';
+  progressWrap.style.display = 'none';
+  btnClassify.disabled = true;
+  btnExport.style.display = 'none';
+  resultsPanel.style.display = 'none';
+  emptyState.style.display = 'block';
+});
+
+// ── 분류 실행 ──
+btnClassify.addEventListener('click', classifyAll);
+
+async function classifyAll() {
+  if (!selectedFiles.length) return;
+  const apiUrl = apiUrlInput.value.trim();
+  if (!apiUrl) { showToast('API URL을 먼저 입력하세요'); return; }
+
+  btnClassify.disabled = true;
+  progressWrap.style.display = 'block';
+  results = [];
+
+  for (let i = 0; i < selectedFiles.length; i++) {
+    const pct = Math.round((i / selectedFiles.length) * 100);
+    progressBar.style.width = pct + '%';
+    progressTxt.textContent = `${i + 1} / ${selectedFiles.length} 처리 중...`;
+
+    const result = await classifyOne(selectedFiles[i], apiUrl);
+    results.push({ file: selectedFiles[i], ...result });
+
+    const thumb = document.getElementById(`thumb-${i}`);
+    if (thumb) {
+      if (result.error) thumb.classList.add('result-err');
+      else if (result.class_idx === 1) thumb.classList.add('result-other');
+      else thumb.classList.add('result-ok');
+    }
+  }
+
+  progressBar.style.width = '100%';
+  progressTxt.textContent = `완료! ${selectedFiles.length}장 분류됨`;
+  btnClassify.disabled = false;
+
+  renderResults();
+  showToast(`✅ ${selectedFiles.length}장 분류 완료`);
+}
+
+async function classifyOne(file, apiUrl) {
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch(apiUrl, { method: 'POST', body: fd });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } catch (e) {
+    return { error: e.message, class_name: '오류', class_idx: -1, confidence: 0, probabilities: [] };
+  }
+}
+
+// ── 결과 렌더링 ──
+function renderResults() {
+  emptyState.style.display = 'none';
+  resultsPanel.style.display = 'block';
+  btnExport.style.display = 'flex';
+
+  const total  = results.length;
+  const trucks = results.filter(r => TRUCK_CLASSES.includes(r.class_idx)).length;
+  const others = results.filter(r => r.class_idx === 1).length;
+  const avgConf = results.filter(r => !r.error).reduce((s, r) => s + r.confidence, 0) /
+                  Math.max(1, results.filter(r => !r.error).length);
+
+  const truckResults = results.filter(r => TRUCK_CLASSES.includes(r.class_idx) && !r.error);
+  const otherResults = results.filter(r => r.class_idx === 1 && !r.error);
+  const truckConf = truckResults.length
+    ? truckResults.reduce((s, r) => s + r.confidence, 0) / truckResults.length : null;
+  const otherConf = otherResults.length
+    ? otherResults.reduce((s, r) => s + r.confidence, 0) / otherResults.length : null;
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-truck').textContent = trucks;
+  document.getElementById('stat-other').textContent = others;
+  document.getElementById('stat-acc').textContent = (avgConf * 100).toFixed(1) + '%';
+  document.getElementById('stat-truck-conf').textContent = truckConf !== null ? (truckConf * 100).toFixed(1) + '%' : '—';
+  document.getElementById('stat-other-conf').textContent = otherConf !== null ? (otherConf * 100).toFixed(1) + '%' : '—';
+
+  // 분포 차트
+  const counts = Array(5).fill(0);
+  results.forEach(r => { if (r.class_idx >= 0) counts[r.class_idx]++; });
+  const distChart = document.getElementById('dist-chart');
+  distChart.innerHTML = CLASS_NAMES.map((name, i) => `
+    <div class="dist-row">
+      <div class="dist-label">${name}</div>
+      <div class="dist-bar-bg">
+        <div class="dist-bar-fill" style="width:${total ? (counts[i]/total*100) : 0}%;background:${CLASS_COLORS[i]}"></div>
+      </div>
+      <div class="dist-count">${counts[i]}</div>
+    </div>
+  `).join('');
+
+  // 결과 테이블
+  const tbody = document.getElementById('result-tbody');
+  tbody.innerHTML = results.map((r, i) => {
+    const src = URL.createObjectURL(r.file);
+    const isTruck = TRUCK_CLASSES.includes(r.class_idx);
+    const chipClass = r.class_idx === 1 ? 'chip-other' : 'chip-truck';
+    const confPct = ((r.confidence || 0) * 100).toFixed(1);
+
+    return `
+      <tr>
+        <td><img class="thumb-sm" src="${src}" alt="${r.file.name}"></td>
+        <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)">${r.file.name}</td>
+        <td><span class="class-chip ${chipClass}">${r.error ? '오류' : r.class_name}</span></td>
+        <td>
+          <div class="conf-bar-wrap">
+            <div class="conf-bar-bg">
+              <div class="conf-bar-fill" style="width:${confPct}%;background:${CLASS_COLORS[Math.max(0,r.class_idx)]}"></div>
+            </div>
+            <div class="conf-pct">${confPct}%</div>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+// ── CSV 내보내기 ──
+btnExport.addEventListener('click', () => {
+  if (!results.length) return;
+  const rows = [['파일명', '예측클래스', '트럭여부', '신뢰도(%)']];
+  results.forEach(r => {
+    rows.push([
+      r.file.name,
+      r.error ? '오류' : r.class_name,
+      r.class_idx === -1 ? '-' : (TRUCK_CLASSES.includes(r.class_idx) ? '트럭' : '트럭아님'),
+      ((r.confidence || 0) * 100).toFixed(2)
+    ]);
+  });
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `fleet_results_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+});
+
+// ── 토스트 ──
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
